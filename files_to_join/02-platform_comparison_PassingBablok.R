@@ -94,7 +94,7 @@ a <- merge(a,
   all.x = TRUE, sort = FALSE
 )
 
-# Lumipulse (Fujirebio G600/G600II; pg/mL)
+# Lumipulse (Fujirebio G1200; pg/mL)
 b_names <- c("ADRC_Lumipulse_PTau217_nfl_gfap.xlsx", "SAMS_Lumipulse_PTau217_GFAP_NfL.xlsx")
 b <- lapply(b_names, function(i) fread(paste('in2csv', i)))
 setattr(b, 'names', c('ADRC', 'SAMS'))
