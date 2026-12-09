@@ -3,12 +3,12 @@
 #'
 #' Script name: 02-platform_comparison_PassingBablok.R
 #'
-#' Version: 0.0.1
+#' Version: 0.0.2
 #'
 #' Purpose of script: Fit Passing-Bablok regression between Quanterix Simoa
-#'   and Fujirebio Lumipulse for paired plasma GFAP and NfL measures in the
-#'   ADRC baseline cohort, to support platform harmonization for external
-#'   replication cohorts measured on Simoa only (issue #79).
+#'   and Fujirebio Lumipulse for paired plasma GFAP, NfL, and pTau181
+#'   measures in the ADRC baseline cohort, to support platform harmonization
+#'   for external replication cohorts measured on Simoa only (issue #79).
 #'
 #' Author: Robert R Butler III
 #'
@@ -24,10 +24,16 @@
 #'   joined in 01-merge_datasets.R (lines merging Plasma_NFL/Plasma_GFAP and
 #'   PlasmaNfL/PlasmaGFAP), since the final merged output keeps only the
 #'   Lumipulse-preferred columns and drops the Simoa values used for QC.
+#'   pTau181 instead uses the dedicated Wilson Simoa validation subset
+#'   (n=43), matched to the existing PlasmaPTau181 (Lumipulse) column by
+#'   exact SampleID, since that is the same physical draw rather than a
+#'   nearest-visit approximation.
 #'   Run with working directory set to this file's directory.
 #'
 #'   v0.0.1: initial Passing-Bablok fits for GFAP and NfL (pTau181/pTau217
 #'   intentionally not attempted here; see issue #79 discussion)
+#'   v0.0.2: add pTau181 fit from the Wilson Simoa validation subset (#85);
+#'   kit catalog number for this subset not yet confirmed against BLSA's
 #'
 #' ---------------------------
 
@@ -118,6 +124,20 @@ gfap_pair <- a[!is.na(PlasmaGFAP) & !is.na(Plasma_GFAP),
   .(PIDN, Date.of.draw, Simoa = Plasma_GFAP, Lumipulse = PlasmaGFAP)
 ][order(Date.of.draw)][, head(.SD, 1), by = PIDN]
 
+# pTau181: Wilson Simoa validation subset (n=43), matched on exact SampleID
+# (same physical draw) rather than nearest visit, against the existing
+# PlasmaPTau181 (Lumipulse) column
+system('in2csv "Wilson Simoa Results_v08142024.xlsx" > /tmp/wilson_simoa.csv')
+wilson <- fread("/tmp/wilson_simoa.csv")
+wilson[, sid_num := as.integer(gsub("#", "", `Sample ID`))]
+a[, sid_num := suppressWarnings(as.integer(SampleID))]
+
+ptau181_pair <- merge(
+  wilson[, .(sid_num, Simoa = `pTau181 (pg/mL)`)],
+  a[!is.na(PlasmaPTau181), .(sid_num, PIDN, Date.of.draw, Lumipulse = PlasmaPTau181)],
+  by = "sid_num"
+)
+
 #' Fit Passing-Bablok regression and report in original units
 #'
 #' @param df Data frame with `Simoa` and `Lumipulse` paired columns
@@ -154,9 +174,13 @@ set.seed(123)
 fit_nfl <- fit_passing_bablok(nfl_pair, "NfL (Simoa -> Lumipulse)")
 set.seed(123)
 fit_gfap <- fit_passing_bablok(gfap_pair, "GFAP (Simoa -> Lumipulse)")
+set.seed(123)
+fit_ptau181 <- fit_passing_bablok(ptau181_pair, "pTau181 (Simoa -> Lumipulse)")
 
 cat("Pearson r, NfL:", cor(nfl_pair$Simoa, nfl_pair$Lumipulse, use = "complete.obs"), "\n")
 cat("Pearson r, GFAP:", cor(gfap_pair$Simoa, gfap_pair$Lumipulse, use = "complete.obs"), "\n")
+cat("Pearson r, pTau181:", cor(ptau181_pair$Simoa, ptau181_pair$Lumipulse, use = "complete.obs"), "\n")
 
 bland_altman_summary(nfl_pair, "NfL")
 bland_altman_summary(gfap_pair, "GFAP")
+bland_altman_summary(ptau181_pair, "pTau181")
